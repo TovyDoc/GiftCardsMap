@@ -1,0 +1,15 @@
+{
+  "name": "Подарочные карты рядом",
+  "short_name": "Карты рядом",
+  "description": "Где принимают BUYME ALL и Swish Unique рядом со мной",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f2fa",
+  "theme_color": "#5b3cc4",
+  "lang": "ru",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Подарочные карты рядом</title>
+  <meta name="theme-color" content="#5b3cc4">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="row">
+      <input id="q" type="search" placeholder="Поиск: название на иврите или английском" autocomplete="off">
+      <button id="locate" title="Моё местоположение">📍</button>
+    </div>
+    <div class="row">
+      <div class="seg" id="cards">
+        <button data-card="all" class="on">Все</button>
+        <button data-card="buyme">BuyMe</button>
+        <button data-card="swish">Swish</button>
+      </div>
+      <select id="group"><option value="">Все категории</option></select>
+    </div>
+    <div class="row tabs">
+      <button data-view="list" class="on">Список</button>
+      <button data-view="map">Карта</button>
+      <label class="chk"><input type="checkbox" id="online"> онлайн</label>
+    </div>
+  </header>
+
+  <main>
+    <section id="list"></section>
+    <section id="map" hidden></section>
+  </main>
+
+  <div id="detail" hidden>
+    <div class="sheet">
+      <button class="close" id="close">✕</button>
+      <div id="detail-body"></div>
+    </div>
+  </div>
+
+  <footer id="status">Загрузка…</footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

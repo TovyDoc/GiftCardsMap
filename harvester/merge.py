@@ -131,7 +131,7 @@ def build(geocode_limit=500, log=print):
         "cards": CARDS,
         "groups": {g: labels for g, (labels, _) in GROUPS.items()},
         "places": places,
-    })
+    }, compact=True)
 
 
 if __name__ == "__main__":

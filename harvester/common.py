@@ -63,9 +63,12 @@ def load_json(path, default=None):
         return json.load(f)
 
 
-def write_json(path, obj):
+def write_json(path, obj, compact=False):
     """Write atomically, so a crash never leaves a half-written file."""
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1)
+        if compact:
+            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        else:
+            json.dump(obj, f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
