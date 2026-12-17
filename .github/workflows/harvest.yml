@@ -7,7 +7,7 @@ on:
   workflow_dispatch:  # "Run workflow" button for a manual refresh
     inputs:
       sources:
-        description: "Sources to harvest (empty = all), e.g. buyme"
+        description: "Sources to harvest (empty = swish), e.g. buyme"
         required: false
         default: ""
 
@@ -30,17 +30,16 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install dependencies
-        run: |
-          pip install -r requirements.txt playwright
-          python -m playwright install --with-deps chromium
+      - run: pip install -r requirements.txt
 
       # Exit code 1 if a source failed; the data of a failed source is kept as is,
       # so data is still committed and the job is marked failed afterwards (GitHub e-mails you).
       - name: Harvest
         id: harvest
         continue-on-error: true
-        run: python -u -m harvester.run ${{ github.event.inputs.sources }}
+        # BuyMe (Cloudflare) blocks GitHub's servers even in a headless browser,
+        # so it is harvested from a home PC by tools/update_buyme.ps1; Swish runs here.
+        run: python -u -m harvester.run ${{ github.event.inputs.sources || 'swish' }}
 
       - name: Commit data if changed
         run: |

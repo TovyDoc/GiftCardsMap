@@ -82,9 +82,10 @@ async function load() {
     if (!state.places.some((p) => p.group === key)) continue;
     sel.insertAdjacentHTML("beforeend", `<option value="${key}">${esc(labels.ru)}</option>`);
   }
-  const d = new Date(state.updated);
-  $("status").textContent =
-    `${state.places.length} мест · данные от ${d.toLocaleDateString("ru-RU")} · нажмите 📍 или точку на карте`;
+  const day = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU") : "—";
+  const src = data.sources || {};
+  $("status").textContent = `${state.places.length} мест · данные: BuyMe ${day(src.buyme)}, ` +
+    `Swish ${day(src.swish)} · 📍 или касание карты — точка поиска`;
   render();
   locate(true);
 }
