@@ -45,15 +45,48 @@ def _search_terms(raw):
     return [t.strip() for t in terms if t and t.strip() and not t.startswith("#") and t != "בדיקה"]
 
 
-def fetch_raw():
-    r = requests.get(f"{BASE}/brands/{SUPPLIER_ID}/options", impersonate="chrome", timeout=90,
-                     headers={"Accept": "application/json", "Referer": f"{BASE}/brands/{SUPPLIER_ID}"})
-    r.raise_for_status()
-    return r.json()
+def fetch_raw(log=print):
+    try:
+        r = requests.get(f"{BASE}/brands/{SUPPLIER_ID}/options", impersonate="chrome", timeout=90,
+                         headers={"Accept": "application/json", "Referer": f"{BASE}/brands/{SUPPLIER_ID}"})
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:
+        # Cloudflare blocks datacenter IPs (e.g. GitHub Actions) for plain clients
+        log(f"buyme: direct request failed ({e}); trying a headless browser")
+        return _fetch_with_browser(log)
+
+
+def _fetch_with_browser(log):
+    """Open the card page in headless Chromium (passes the Cloudflare check),
+    then fetch the JSON from inside the page."""
+    import time
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--disable-blink-features=AutomationControlled"])
+        page = browser.new_page(locale="he-IL", user_agent=(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"))
+        page.goto(f"{BASE}/brands/{SUPPLIER_ID}", wait_until="domcontentloaded", timeout=90000)
+        text = None
+        for _ in range(12):  # Cloudflare challenge may take a few seconds
+            time.sleep(5)
+            text = page.evaluate(
+                "async (id) => { const r = await fetch(`/brands/${id}/options`,"
+                " {headers: {Accept: 'application/json'}}); return r.ok ? r.text() : null; }",
+                SUPPLIER_ID)
+            if text and text.lstrip().startswith("{"):
+                break
+        browser.close()
+    if not text or not text.lstrip().startswith("{"):
+        raise RuntimeError("buyme: blocked also in headless browser")
+    log("buyme: fetched via headless browser")
+    return json.loads(text)
 
 
 def harvest(previous=None, log=print):
-    raw = fetch_raw()
+    raw = fetch_raw(log)
     places, seen = [], set()
     for b in raw.get("brands", []):
         if b["id"] in seen:
