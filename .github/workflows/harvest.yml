@@ -43,6 +43,7 @@ jobs:
             echo "No data changes"
           else
             git commit -m "data: harvest $(date -u +%Y-%m-%d)"
+            git pull --rebase -X theirs   # code may have been pushed meanwhile; keep fresh data
             git push
           fi
 
