@@ -6,9 +6,9 @@
   "error": null
  },
  "buyme": {
-  "last_run": "2026-12-17T05:47:11+00:00",
+  "last_run": "2026-12-17T06:11:42+00:00",
   "count": 1400,
   "last_success": "2026-12-17T05:23:20+00:00",
-  "error": "HTTP Error 403: "
+  "error": "buyme: blocked also in headless browser"
  }
 }
