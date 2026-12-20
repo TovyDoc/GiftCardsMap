@@ -84,9 +84,9 @@ async function load() {
   state.places = data.places.map((p) => {
     const terms = p.terms || "";
     const limit = terms.match(LIMIT_RE);
-    const labels = Object.values(data.groups[p.group] || {});
+    // Not the broad group labels: "Одежда и обувь" would also match cosmetics shops
     return Object.assign(p, {
-      search: norm([p.name, ...(p.keywords || []), p.category, p.description, ...labels].join(" ")),
+      search: norm([p.name, ...(p.keywords || []), p.category, p.description].join(" ")),
       located: p.branches.filter((b) => b.lat != null),
       needsBooking: BOOKING_RE.test(terms) || !!p.reservation_url,
       limit: limit ? limit[1] : null,
