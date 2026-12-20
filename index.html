@@ -9,7 +9,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header>
@@ -28,6 +28,14 @@
     <div class="row tabs">
       <button data-view="list" class="on">Список</button>
       <button data-view="map">Карта</button>
+      <button id="favs" title="Только избранное">★</button>
+      <select id="radius" title="Радиус поиска">
+        <option value="0">любое расст.</option>
+        <option value="1">до 1 км</option>
+        <option value="3">до 3 км</option>
+        <option value="10">до 10 км</option>
+        <option value="25">до 25 км</option>
+      </select>
       <label class="chk"><input type="checkbox" id="online"> онлайн</label>
     </div>
   </header>
@@ -47,6 +55,6 @@
   <footer id="status">Загрузка…</footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

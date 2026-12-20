@@ -16,7 +16,9 @@ const state = {
   places: [], groups: {}, updated: null,
   card: "all", group: "", query: "", onlineOnly: false,
   origin: null, view: "list", shown: PAGE,
+  radius: 0, favOnly: false, favs: new Set(),
 };
+const STORE = "giftcards-settings";
 let map = null, markerLayer = null, originMarker = null;
 
 const $ = (id) => document.getElementById(id);
@@ -59,6 +61,61 @@ function siteHost(url) {
   try { return new URL(siteUrl(url)).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
 }
 
+// Remember filters, last search point and favourites on this device only
+function saveSettings() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({
+      card: state.card, group: state.group, onlineOnly: state.onlineOnly, radius: state.radius,
+      favOnly: state.favOnly, view: state.view, origin: state.origin, favs: [...state.favs],
+    }));
+  } catch (e) { /* private mode: nothing is remembered */ }
+}
+
+function loadSettings() {
+  try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; }
+}
+
+// "3383*" (as written in Hebrew texts) -> "*3383"; drop spaces and dashes
+function telHref(phone) {
+  let s = String(phone).replace(/[^\d*+]/g, "");
+  if (/^\d+\*$/.test(s)) s = "*" + s.slice(0, -1);
+  return "tel:" + s;
+}
+
+// Route and call buttons for one branch; approximate points navigate by address text
+function actions(b, phone) {
+  const out = [];
+  if (b) {
+    const addr = [b.address, b.city].filter(Boolean).join(", ");
+    const exact = b.lat != null && !b.approx;
+    const ll = `${b.lat},${b.lng}`;
+    if (exact || addr) {
+      const waze = exact ? `ll=${ll}` : `q=${encodeURIComponent(addr)}`;
+      const gdest = exact ? ll : encodeURIComponent(addr);
+      out.push(`<a class="act" href="https://waze.com/ul?${waze}&navigate=yes" target="_blank" rel="noopener">🚗 Waze</a>`);
+      out.push(`<a class="act" href="https://www.google.com/maps/dir/?api=1&destination=${gdest}" target="_blank" rel="noopener">🗺 Маршрут</a>`);
+    }
+  }
+  if (phone) out.push(`<a class="act" href="${esc(telHref(phone))}">📞 Позвонить</a>`);
+  return out.join("");
+}
+
+function starHtml(p) {
+  const on = state.favs.has(p.id);
+  return `<button class="star${on ? " on" : ""}" data-id="${esc(p.id)}" title="Избранное">${on ? "★" : "☆"}</button>`;
+}
+
+function toggleFav(id) {
+  if (state.favs.has(id)) state.favs.delete(id); else state.favs.add(id);
+  saveSettings();
+  document.querySelectorAll(`.star[data-id="${CSS.escape(id)}"]`).forEach((s) => {
+    const on = state.favs.has(id);
+    s.classList.toggle("on", on);
+    s.textContent = on ? "★" : "☆";
+  });
+  if (state.favOnly) render();
+}
+
 function badges(p) {
   const out = [`<span class="badge b-${p.card}">${CARD_NAMES[p.card]}</span>`];
   if (p.online) out.push(`<span class="badge b-online">можно онлайн</span>`);
@@ -98,6 +155,8 @@ async function load() {
     if (!state.places.some((p) => p.group === key)) continue;
     sel.insertAdjacentHTML("beforeend", `<option value="${key}">${esc(labels.ru)}</option>`);
   }
+  sel.value = state.group;
+  if (sel.value !== state.group) state.group = "";  // saved category no longer exists
   const day = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU") : "—";
   const src = data.sources || {};
   $("status").textContent = `${state.places.length} мест · данные: BuyMe ${day(src.buyme)}, ` +
@@ -117,12 +176,14 @@ function filtered() {
     if (state.card !== "all" && p.card !== state.card) continue;
     if (state.group && p.group !== state.group) continue;
     if (state.onlineOnly && !p.online) continue;
+    if (state.favOnly && !state.favs.has(p.id)) continue;
     if (words.length && !words.every((w) => p.search.includes(w))) continue;
     let best = Infinity, bestBranch = null;
     for (const b of p.located) {
       const d = distanceKm(origin, b);
       if (d < best) { best = d; bestBranch = b; }
     }
+    if (state.radius && !(best <= state.radius)) continue;
     out.push({ p, dist: best, branch: bestBranch });
   }
   out.sort((a, b) => a.dist - b.dist || a.p.name.localeCompare(b.p.name, "he"));
@@ -140,7 +201,9 @@ function render() {
 function renderList(rows) {
   const el = $("list");
   if (!rows.length) {
-    el.innerHTML = `<div class="empty">Ничего не найдено</div>`;
+    el.innerHTML = `<div class="empty">${state.favOnly && !state.favs.size
+      ? "В избранном пока пусто. Нажмите ☆ у магазина, чтобы добавить его."
+      : "Ничего не найдено" + (state.radius ? ` в радиусе ${state.radius} км` : "")}</div>`;
     return;
   }
   const html = rows.slice(0, state.shown).map(({ p, dist, branch }, i) => {
@@ -157,17 +220,21 @@ function renderList(rows) {
         <div class="name" dir="auto">${esc(p.name)}</div>
         ${p.description ? `<div class="desc">${esc(p.description)}</div>` : ""}
         <div class="sub" dir="auto">${esc(sub)}</div>
+        ${p.branches.length > 1 ? `<div class="sub">Филиалов: ${p.branches.length} — все в карточке</div>` : ""}
         ${host ? `<a class="site" href="${esc(siteUrl(p.website))}" target="_blank" rel="noopener">${esc(host)}</a>` : ""}
         <div>${badges(p)}</div>
+        <div class="acts">${actions(first, (first && first.phone) || p.phone)}</div>
       </div>
-      <div class="dist">${state.origin ? fmtDist(dist) : ""}</div>
+      <div class="side">${starHtml(p)}<div class="dist">${state.origin ? fmtDist(dist) : ""}</div></div>
     </div>`;
   }).join("");
   const more = rows.length > state.shown
     ? `<button class="more" id="more">Показать ещё (${rows.length - state.shown})</button>` : "";
   el.innerHTML = html + more;
   el.querySelectorAll(".item").forEach((n) => n.addEventListener("click", (e) => {
-    if (!e.target.closest("a")) showDetail(rows[+n.dataset.i].p);  // links open the site
+    const star = e.target.closest(".star");
+    if (star) toggleFav(star.dataset.id);
+    else if (!e.target.closest("a")) showDetail(rows[+n.dataset.i].p);  // links do their own thing
   }));
   if (more) $("more").addEventListener("click", () => { state.shown += PAGE; renderList(rows); });
 }
@@ -207,9 +274,14 @@ function renderMap(rows) {
   drawOrigin();
 }
 
+let radiusCircle = null;
 function drawOrigin() {
   if (!map || !state.origin) return;
   const ll = [state.origin.lat, state.origin.lng];
+  if (radiusCircle) { radiusCircle.remove(); radiusCircle = null; }
+  if (state.radius) {
+    radiusCircle = L.circle(ll, { radius: state.radius * 1000, color: "#1a73e8", weight: 1, fillOpacity: 0.04, interactive: false }).addTo(map);
+  }
   if (!originMarker) {
     originMarker = L.circleMarker(ll, { radius: 9, color: "#1a73e8", weight: 3, fillColor: "#fff", fillOpacity: 1 })
       .addTo(map).bindTooltip("Точка поиска");
@@ -221,26 +293,24 @@ function showDetail(p) {
   const branches = p.branches.map((b) => ({ b, d: origin && b.lat != null ? distanceKm(origin, b) : Infinity }))
     .sort((x, y) => x.d - y.d);
   const link = (url, text) => url ? `<a href="${esc(siteUrl(url))}" target="_blank" rel="noopener">${text}</a>` : "";
-  const branchHtml = branches.map(({ b, d }) => {
+  const SHOW = 15;
+  const branchHtml = branches.map(({ b, d }, i) => {
     const addr = [b.address, b.city].filter(Boolean).join(", ");
-    const dest = b.lat != null ? `${b.lat},${b.lng}` : encodeURIComponent(addr);
-    const nav = b.lat != null
-      ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${dest}" target="_blank">Google Maps</a>
-         <a href="https://waze.com/ul?ll=${dest}&navigate=yes" target="_blank">Waze</a>`
-      : (addr ? `<a href="https://www.google.com/maps/search/?api=1&query=${dest}" target="_blank">Найти на карте</a>` : "");
-    return `<div class="branch">
+    return `<div class="branch"${i >= SHOW ? " hidden" : ""}>
       <div dir="auto"><b>${esc(b.name || "")}</b> ${esc(addr)}</div>
-      <div>${isFinite(d) ? fmtDist(d) + " · " : ""}${b.approx ? "координаты приблизительные · " : ""}${
-        b.phone ? `<a href="tel:${esc(b.phone)}">${esc(b.phone)}</a>` : ""}</div>
+      <div class="bmeta">${isFinite(d) ? `<b>${fmtDist(d)}</b> · ` : ""}${b.approx ? "координаты приблизительные · " : ""}${
+        b.phone ? esc(b.phone) : ""}</div>
       ${b.terms ? `<div class="terms" dir="auto">${esc(b.terms)}</div>` : ""}
-      <div class="nav">${nav}</div>
+      <div class="acts">${actions(b, b.phone || p.phone)}</div>
     </div>`;
-  }).join("");
+  }).join("") + (branches.length > SHOW
+    ? `<button class="more" id="allbr">Показать все филиалы (${branches.length})</button>` : "");
   const groupLabel = state.groups[p.group] ? state.groups[p.group].ru : "";
   $("detail-body").innerHTML = `
     <div class="head">
       ${p.logo ? `<img src="${esc(p.logo)}" alt="">` : ""}
       <h2 dir="auto">${esc(p.name)}</h2>
+      ${starHtml(p)}
     </div>
     ${p.description ? `<p class="about">${esc(p.description)}</p>` : ""}
     <div>${badges(p)}${p.nationwide ? `<span class="badge b-info">по всей стране</span>` : ""}</div>
@@ -253,10 +323,17 @@ function showDetail(p) {
       ${link(p.branch_locator_url, "Филиалы на сайте сети")}
       ${p.phone ? `<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ""}
     </div>
-    <h3>Адреса (${p.branches.length})</h3>
+    <h3>Филиалы (${p.branches.length})${origin ? " — от ближайшего" : ""}</h3>
     ${p.branches_from ? `<div style="color:#666;font-size:13px">Список филиалов взят из Swish — у BuyMe он не опубликован.</div>` : ""}
     ${branchHtml || `<div style="color:#666">${p.online ? "Только онлайн." : "Адреса не опубликованы, см. сайт сети."}</div>`}
   `;
+  const body = $("detail-body");
+  body.querySelectorAll(".star").forEach((s) => s.addEventListener("click", () => toggleFav(s.dataset.id)));
+  const all = $("allbr");
+  if (all) all.addEventListener("click", () => {
+    body.querySelectorAll(".branch[hidden]").forEach((n) => { n.hidden = false; });
+    all.remove();
+  });
   $("detail").hidden = false;
 }
 
@@ -265,6 +342,7 @@ function showDetail(p) {
 function setOrigin(o, recenter) {
   state.origin = o;
   state.shown = PAGE;
+  saveSettings();
   if (map && recenter) map.setView([o.lat, o.lng], 14);
   render();
 }
@@ -284,19 +362,32 @@ $("q").addEventListener("input", (e) => {
   clearTimeout(qTimer);
   qTimer = setTimeout(() => { state.query = e.target.value; state.shown = PAGE; render(); }, 200);
 });
-$("group").addEventListener("change", (e) => { state.group = e.target.value; state.shown = PAGE; render(); });
-$("online").addEventListener("change", (e) => { state.onlineOnly = e.target.checked; state.shown = PAGE; render(); });
+// Every filter change: back to the first page, remember, redraw
+function changed() { state.shown = PAGE; saveSettings(); render(); }
+$("group").addEventListener("change", (e) => { state.group = e.target.value; changed(); });
+$("online").addEventListener("change", (e) => { state.onlineOnly = e.target.checked; changed(); });
+$("radius").addEventListener("change", (e) => { state.radius = +e.target.value; if (map) drawOrigin(); changed(); });
+$("favs").addEventListener("click", () => {
+  state.favOnly = !state.favOnly;
+  $("favs").classList.toggle("on", state.favOnly);
+  changed();
+});
 $("locate").addEventListener("click", () => locate(false));
+function setCard(card) {
+  state.card = card;
+  document.querySelectorAll("#cards button").forEach((x) => x.classList.toggle("on", x.dataset.card === card));
+}
+function setView(view) {
+  state.view = view;
+  document.querySelectorAll(".tabs button[data-view]").forEach((x) => x.classList.toggle("on", x.dataset.view === view));
+  $("list").hidden = view !== "list";
+  $("map").hidden = view !== "map";
+}
 document.querySelectorAll("#cards button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("#cards button").forEach((x) => x.classList.toggle("on", x === b));
-  state.card = b.dataset.card; state.shown = PAGE; render();
+  setCard(b.dataset.card); changed();
 }));
-document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
-  state.view = b.dataset.view;
-  $("list").hidden = state.view !== "list";
-  $("map").hidden = state.view !== "map";
-  render();
+document.querySelectorAll(".tabs button[data-view]").forEach((b) => b.addEventListener("click", () => {
+  setView(b.dataset.view); saveSettings(); render();
 }));
 $("close").addEventListener("click", () => { $("detail").hidden = true; });
 $("detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("detail").hidden = true; });
@@ -310,4 +401,19 @@ if ("serviceWorker" in navigator) {
   });
   navigator.serviceWorker.register("sw.js");
 }
+// Restore the last session's choices before the first render
+(function restore() {
+  const s = loadSettings();
+  setCard(CARD_NAMES[s.card] ? s.card : "all");
+  state.group = s.group || "";
+  state.onlineOnly = !!s.onlineOnly;
+  $("online").checked = state.onlineOnly;
+  state.radius = [1, 3, 10, 25].includes(s.radius) ? s.radius : 0;
+  $("radius").value = String(state.radius);
+  state.favs = new Set(Array.isArray(s.favs) ? s.favs : []);
+  state.favOnly = !!s.favOnly;
+  $("favs").classList.toggle("on", state.favOnly);
+  if (s.origin && isFinite(s.origin.lat) && isFinite(s.origin.lng)) state.origin = s.origin;
+  setView(s.view === "map" ? "map" : "list");
+})();
 load();
