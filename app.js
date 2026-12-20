@@ -44,6 +44,21 @@ function fmtDist(km) {
   return km < 1 ? `${Math.round(km * 1000)} м` : `${km < 10 ? km.toFixed(1) : Math.round(km)} км`;
 }
 
+// Query word -> stem, so Russian word forms match ("электроника" ~ "электроники")
+function stem(w) {
+  if (w.length >= 6) return w.slice(0, -2);
+  if (w.length === 5) return w.slice(0, -1);
+  return w;
+}
+
+function siteUrl(url) {
+  return url ? (url.startsWith("http") ? url : "https://" + url) : "";
+}
+
+function siteHost(url) {
+  try { return new URL(siteUrl(url)).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
+}
+
 function badges(p) {
   const out = [`<span class="badge b-${p.card}">${CARD_NAMES[p.card]}</span>`];
   if (p.online) out.push(`<span class="badge b-online">можно онлайн</span>`);
@@ -69,8 +84,9 @@ async function load() {
   state.places = data.places.map((p) => {
     const terms = p.terms || "";
     const limit = terms.match(LIMIT_RE);
+    const labels = Object.values(data.groups[p.group] || {});
     return Object.assign(p, {
-      search: norm([p.name, ...(p.keywords || []), p.category].join(" ")),
+      search: norm([p.name, ...(p.keywords || []), p.category, p.description, ...labels].join(" ")),
       located: p.branches.filter((b) => b.lat != null),
       needsBooking: BOOKING_RE.test(terms) || !!p.reservation_url,
       limit: limit ? limit[1] : null,
@@ -94,7 +110,7 @@ async function load() {
 
 function filtered() {
   const q = norm(state.query);
-  const words = q ? q.split(" ") : [];
+  const words = q ? q.split(" ").map(stem) : [];
   const origin = state.origin || DEFAULT_ORIGIN;
   const out = [];
   for (const p of state.places) {
@@ -128,16 +144,20 @@ function renderList(rows) {
     return;
   }
   const html = rows.slice(0, state.shown).map(({ p, dist, branch }, i) => {
+    const first = branch || p.branches[0];
     let sub;
-    if (branch) sub = [branch.name, branch.address, branch.city].filter(Boolean).join(", ");
-    else if (p.online) sub = "онлайн";
-    else if (p.branches.length) sub = "адрес не найден на карте";
+    if (first) sub = "📍 " + [first.name, first.address, first.city].filter(Boolean).join(", ") +
+      (branch ? "" : " (нет на карте)");
+    else if (p.online) sub = "🌐 онлайн";
     else sub = "адрес не указан";
+    const host = siteHost(p.website);
     return `<div class="item" data-i="${i}">
-      ${p.logo ? `<img src="${esc(p.logo)}" alt="" loading="lazy">` : ""}
+      ${p.logo ? `<img src="${esc(p.logo)}" alt="" loading="lazy">` : `<div class="nologo"></div>`}
       <div class="main">
         <div class="name" dir="auto">${esc(p.name)}</div>
+        ${p.description ? `<div class="desc">${esc(p.description)}</div>` : ""}
         <div class="sub" dir="auto">${esc(sub)}</div>
+        ${host ? `<a class="site" href="${esc(siteUrl(p.website))}" target="_blank" rel="noopener">${esc(host)}</a>` : ""}
         <div>${badges(p)}</div>
       </div>
       <div class="dist">${state.origin ? fmtDist(dist) : ""}</div>
@@ -146,8 +166,9 @@ function renderList(rows) {
   const more = rows.length > state.shown
     ? `<button class="more" id="more">Показать ещё (${rows.length - state.shown})</button>` : "";
   el.innerHTML = html + more;
-  el.querySelectorAll(".item").forEach((n) =>
-    n.addEventListener("click", () => showDetail(rows[+n.dataset.i].p)));
+  el.querySelectorAll(".item").forEach((n) => n.addEventListener("click", (e) => {
+    if (!e.target.closest("a")) showDetail(rows[+n.dataset.i].p);  // links open the site
+  }));
   if (more) $("more").addEventListener("click", () => { state.shown += PAGE; renderList(rows); });
 }
 
@@ -199,7 +220,7 @@ function showDetail(p) {
   const origin = state.origin;
   const branches = p.branches.map((b) => ({ b, d: origin && b.lat != null ? distanceKm(origin, b) : Infinity }))
     .sort((x, y) => x.d - y.d);
-  const link = (url, text) => url ? `<a href="${esc(url.startsWith("http") ? url : "https://" + url)}" target="_blank" rel="noopener">${text}</a>` : "";
+  const link = (url, text) => url ? `<a href="${esc(siteUrl(url))}" target="_blank" rel="noopener">${text}</a>` : "";
   const branchHtml = branches.map(({ b, d }) => {
     const addr = [b.address, b.city].filter(Boolean).join(", ");
     const dest = b.lat != null ? `${b.lat},${b.lng}` : encodeURIComponent(addr);
@@ -217,13 +238,17 @@ function showDetail(p) {
   }).join("");
   const groupLabel = state.groups[p.group] ? state.groups[p.group].ru : "";
   $("detail-body").innerHTML = `
-    <h2 dir="auto">${esc(p.name)}</h2>
+    <div class="head">
+      ${p.logo ? `<img src="${esc(p.logo)}" alt="">` : ""}
+      <h2 dir="auto">${esc(p.name)}</h2>
+    </div>
+    ${p.description ? `<p class="about">${esc(p.description)}</p>` : ""}
     <div>${badges(p)}${p.nationwide ? `<span class="badge b-info">по всей стране</span>` : ""}</div>
     <div style="color:#666;margin-top:4px" dir="auto">${esc(groupLabel)} · ${esc(p.category || "")}</div>
     <h3>Условия</h3>
     <div class="terms" dir="auto">${esc(p.terms || "Особых условий не указано.")}</div>
     <div class="links">
-      ${link(p.website, "Сайт")}
+      ${link(p.website, "Сайт: " + esc(siteHost(p.website)))}
       ${link(p.reservation_url, "Забронировать")}
       ${link(p.branch_locator_url, "Филиалы на сайте сети")}
       ${p.phone ? `<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ""}

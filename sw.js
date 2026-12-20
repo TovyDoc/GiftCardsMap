@@ -1,5 +1,5 @@
 // Service worker: app files cache-first, data network-first (works offline with the last data).
-const CACHE = "giftcards-v1";
+const CACHE = "giftcards-v2";
 const APP_FILES = [
   "./", "index.html", "app.js", "style.css", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png",

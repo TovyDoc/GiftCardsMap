@@ -3,7 +3,8 @@
 - maps each card's own categories to one shared set of category groups;
 - gives BuyMe chains (which have no branch list) the branches of the same chain
   from the Swish list, matched by name only (marked with "branches_from");
-- adds coordinates from the geocoding cache.
+- adds coordinates from the geocoding cache;
+- adds a short description from data/descriptions.json (keyed by desc_key(name)).
 
 Usage: python -m harvester.merge [--geocode-limit N]
 """
@@ -54,6 +55,11 @@ def _norm(name):
     name = (name or "").lower().replace("&amp;", "&")
     name = re.sub(r"[^\w\s&]", " ", name)
     return re.sub(r"\s+", " ", name).strip()
+
+
+def desc_key(name):
+    """Key of data/descriptions.json: lowercased name, non-word runs to one space."""
+    return re.sub(r"[^\w]+", " ", (name or "").lower()).strip()
 
 
 def _swish_chain_index(swish_places):
@@ -107,9 +113,12 @@ def build(geocode_limit=500, log=print):
     queries = [query_for(b) for p in places for b in p["branches"]]
     cache = geocode(queries, os.path.join(DATA_DIR, "geocache.json"), limit=geocode_limit, log=log)
 
-    located = 0
+    descriptions = load_json(os.path.join(DATA_DIR, "descriptions.json")) or {}
+    located = described = 0
     for p in places:
         p["group"] = GROUP_OF.get(p.get("category"), "other")
+        p["description"] = descriptions.get(desc_key(p["name"]))
+        described += bool(p["description"])
         for b in p["branches"]:
             hit = cache.get(query_for(b))
             if hit:
@@ -124,7 +133,8 @@ def build(geocode_limit=500, log=print):
                 del p[k]
 
     total = sum(len(p["branches"]) for p in places)
-    log(f"merge: {len(places)} places, {total} branches, {located} with coordinates")
+    log(f"merge: {len(places)} places, {total} branches, {located} with coordinates, "
+        f"{described} with descriptions")
     write_json(os.path.join(DATA_DIR, "places.json"), {
         "updated": now_iso(),
         "sources": {k: v.get("updated") for k, v in sources.items()},
