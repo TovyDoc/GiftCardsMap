@@ -1,5 +1,5 @@
 // Service worker: app files cache-first, data network-first (works offline with the last data).
-const CACHE = "giftcards-v2";
+const CACHE = "giftcards-v3";
 const APP_FILES = [
   "./", "index.html", "app.js", "style.css", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png",
@@ -8,7 +8,10 @@ const APP_FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  // cache: "reload" bypasses the browser HTTP cache, so a new version never stores old files
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(APP_FILES.map((u) => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
