@@ -301,5 +301,13 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 $("close").addEventListener("click", () => { $("detail").hidden = true; });
 $("detail").addEventListener("click", (e) => { if (e.target.id === "detail") $("detail").hidden = true; });
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if ("serviceWorker" in navigator) {
+  // When a new version takes over an already controlled page, reload once to show it
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController && !reloaded) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register("sw.js");
+}
 load();

@@ -1,5 +1,5 @@
-// Service worker: app files cache-first, data network-first (works offline with the last data).
-const CACHE = "giftcards-v3";
+// Service worker: own files network-first (always fresh), cached copy when offline.
+const CACHE = "giftcards-v4";
 const APP_FILES = [
   "./", "index.html", "app.js", "style.css", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png",
@@ -23,14 +23,17 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.hostname.endsWith("tile.openstreetmap.org")) return;
-  if (url.pathname.endsWith("/data/places.json")) {
-    // Network first, so the daily update is picked up; cached copy when offline
-    e.respondWith(fetch(e.request).then((r) => {
-      const copy = r.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copy));
-      return r;
-    }).catch(() => caches.match(e.request)));
+  if (url.origin !== location.origin) {
+    // Leaflet from unpkg: versioned URL, cache-first is safe
+    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
     return;
   }
-  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
+  // "no-cache" revalidates with the server, so a new version shows on the next open
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then((r) => {
+    if (r.ok) {
+      const copy = r.clone();
+      caches.open(CACHE).then((c) => c.put(e.request, copy));
+    }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
