@@ -17,7 +17,12 @@ const state = {
   card: "all", group: "", query: "", onlineOnly: false,
   origin: null, view: "list", shown: PAGE,
   radius: 0, favOnly: false, favs: new Set(),
+  place: null,   // {label, lat, lng} chosen by the user; null = follow the device location
+  live: false,   // origin came from the device in this session
+  recents: [],   // last chosen places, newest first
 };
+const GEOCODE_URL = "https://nominatim.openstreetmap.org/search";
+const MAX_RECENTS = 6;
 const STORE = "giftcards-settings";
 let map = null, markerLayer = null, originMarker = null;
 
@@ -41,8 +46,10 @@ function distanceKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-function fmtDist(km) {
+// approx: the branch is placed at the town centre, so metres would be misleading
+function fmtDist(km, approx) {
   if (!isFinite(km)) return "";
+  if (approx) return `≈ ${Math.max(1, Math.round(km))} км`;
   return km < 1 ? `${Math.round(km * 1000)} м` : `${km < 10 ? km.toFixed(1) : Math.round(km)} км`;
 }
 
@@ -67,6 +74,7 @@ function saveSettings() {
     localStorage.setItem(STORE, JSON.stringify({
       card: state.card, group: state.group, onlineOnly: state.onlineOnly, radius: state.radius,
       favOnly: state.favOnly, view: state.view, origin: state.origin, favs: [...state.favs],
+      place: state.place, recents: state.recents,
     }));
   } catch (e) { /* private mode: nothing is remembered */ }
 }
@@ -160,9 +168,9 @@ async function load() {
   const day = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU") : "—";
   const src = data.sources || {};
   $("status").textContent = `${state.places.length} мест · данные: BuyMe ${day(src.buyme)}, ` +
-    `Swish ${day(src.swish)} · 📍 или касание карты — точка поиска`;
+    `Swish ${day(src.swish)} · адреса: © OpenStreetMap`;
   render();
-  locate(true);
+  if (!state.place) locate(true);  // a chosen place stays until the user returns
 }
 
 // ---------- filtering ----------
@@ -225,7 +233,7 @@ function renderList(rows) {
         <div>${badges(p)}</div>
         <div class="acts">${actions(first, (first && first.phone) || p.phone)}</div>
       </div>
-      <div class="side">${starHtml(p)}<div class="dist">${state.origin ? fmtDist(dist) : ""}</div></div>
+      <div class="side">${starHtml(p)}<div class="dist">${state.origin ? fmtDist(dist, branch && branch.approx) : ""}</div></div>
     </div>`;
   }).join("");
   const more = rows.length > state.shown
@@ -247,7 +255,8 @@ function initMap() {
   }).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
   // Tap on the map: search around that point instead of the current location
-  map.on("click", (e) => setOrigin({ lat: e.latlng.lat, lng: e.latlng.lng }, false));
+  map.on("click", (e) => setPlace(
+    { label: "точка на карте", lat: e.latlng.lat, lng: e.latlng.lng }, false));
 }
 
 function renderMap(rows) {
@@ -298,7 +307,7 @@ function showDetail(p) {
     const addr = [b.address, b.city].filter(Boolean).join(", ");
     return `<div class="branch"${i >= SHOW ? " hidden" : ""}>
       <div dir="auto"><b>${esc(b.name || "")}</b> ${esc(addr)}</div>
-      <div class="bmeta">${isFinite(d) ? `<b>${fmtDist(d)}</b> · ` : ""}${b.approx ? "координаты приблизительные · " : ""}${
+      <div class="bmeta">${isFinite(d) ? `<b>${fmtDist(d, b.approx)}</b> · ` : ""}${b.approx ? "координаты приблизительные · " : ""}${
         b.phone ? esc(b.phone) : ""}</div>
       ${b.terms ? `<div class="terms" dir="auto">${esc(b.terms)}</div>` : ""}
       <div class="acts">${actions(b, b.phone || p.phone)}</div>
@@ -348,11 +357,114 @@ function setOrigin(o, recenter) {
 }
 
 function locate(quiet) {
-  if (!navigator.geolocation) return;
+  if (!navigator.geolocation) {
+    if (!quiet) alert("Этот браузер не умеет определять местоположение.");
+    return;
+  }
+  const before = state.place;
   navigator.geolocation.getCurrentPosition(
-    (pos) => setOrigin({ lat: pos.coords.latitude, lng: pos.coords.longitude }, true),
-    () => { if (!quiet) alert("Нет доступа к местоположению. Разрешите его в настройках браузера или нажмите точку на карте."); },
+    (pos) => {
+      if (state.place !== before) return;  // another place was chosen while waiting
+      state.place = null;
+      state.live = true;
+      setOrigin({ lat: pos.coords.latitude, lng: pos.coords.longitude }, true);
+      showPlace();
+    },
+    () => { if (!quiet) alert("Нет доступа к местоположению. Разрешите его в настройках браузера или введите адрес в поле «Рядом с»."); },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+
+// ---------- chosen place ----------
+
+function validPlace(x) {
+  return !!x && typeof x.label === "string" && Number.isFinite(x.lat) && Number.isFinite(x.lng);
+}
+
+function setPlace(place, recenter) {
+  state.place = place;
+  setOrigin({ lat: place.lat, lng: place.lng }, recenter);
+  showPlace();
+  $("list").scrollTop = 0;
+}
+
+function showPlace() {
+  let label = "Тель-Авив (место не определено)";
+  if (state.place) label = state.place.label;
+  else if (state.live) label = "моё местоположение";
+  else if (state.origin) label = "последнее известное место";
+  $("place-label").textContent = label;
+  $("tome").hidden = !state.place;
+}
+
+// Short label: "street house, city" instead of the full administrative address
+function placeLabel(r) {
+  const a = r.address || {};
+  const city = a.city || a.town || a.village || a.municipality || a.hamlet || "";
+  const street = [a.road || a.pedestrian, a.house_number].filter(Boolean).join(" ");
+  const parts = street ? [street, city] : [r.name, city];
+  const label = [...new Set(parts.filter(Boolean))].join(", ");
+  return label || r.display_name;
+}
+
+async function geocode(q) {
+  // "ps" covers Israeli towns that OpenStreetMap files under the West Bank
+  const params = new URLSearchParams({
+    q, format: "jsonv2", limit: 8, countrycodes: "il,ps", addressdetails: 1, "accept-language": "ru,he,en",
+  });
+  const r = await fetch(`${GEOCODE_URL}?${params}`);
+  if (!r.ok) throw new Error(r.status);
+  const out = [];
+  for (const x of await r.json()) {
+    const pl = { label: placeLabel(x), lat: +x.lat, lng: +x.lon };
+    // The same town or building often comes back several times
+    if (validPlace(pl) && !out.some((o) => o.label === pl.label && distanceKm(o, pl) < 5)) out.push(pl);
+  }
+  return out;
+}
+
+function placeButtons(el, places) {
+  el.innerHTML = places.map((x, i) =>
+    `<button type="button" class="place-opt" data-i="${i}" dir="auto">${esc(x.label)}</button>`).join("");
+  el.querySelectorAll("button").forEach((n) => n.addEventListener("click", () => {
+    const pl = places[+n.dataset.i];
+    state.recents = [pl, ...state.recents.filter((x) => x.label !== pl.label)].slice(0, MAX_RECENTS);
+    closePlacePanel();
+    setPlace(pl, true);
+  }));
+}
+
+let placeSearch = 0;  // number of the latest search; older answers are ignored
+function openPlacePanel() {
+  $("place-q").value = "";
+  $("place-msg").textContent = "";
+  $("place-results").innerHTML = "";
+  $("recents-title").hidden = !state.recents.length;
+  placeButtons($("recents"), state.recents);
+  $("place-panel").hidden = false;
+  $("place-q").focus();
+}
+function closePlacePanel() { placeSearch++; $("place-panel").hidden = true; }
+
+async function searchPlace(e) {
+  e.preventDefault();
+  const q = $("place-q").value.trim();
+  if (!q) return;
+  const id = ++placeSearch;
+  $("place-results").innerHTML = "";
+  $("place-msg").textContent = "Ищу…";
+  $("place-go").disabled = true;
+  let found = [], msg = "";
+  try {
+    found = await geocode(q);
+    msg = found.length ? "Выберите подходящий вариант:"
+      : "Не нашлось. Попробуйте без номера дома или только город.";
+  } catch (err) {
+    msg = "Поиск адреса сейчас недоступен. Проверьте интернет.";
+  }
+  $("place-go").disabled = false;
+  if (id !== placeSearch) return;
+  $("place-msg").textContent = msg;
+  placeButtons($("place-results"), found);
 }
 
 // ---------- events ----------
@@ -373,6 +485,11 @@ $("favs").addEventListener("click", () => {
   changed();
 });
 $("locate").addEventListener("click", () => locate(false));
+$("tome").addEventListener("click", () => locate(false));
+$("place").addEventListener("click", openPlacePanel);
+$("place-form").addEventListener("submit", searchPlace);
+$("place-close").addEventListener("click", closePlacePanel);
+$("place-panel").addEventListener("click", (e) => { if (e.target.id === "place-panel") closePlacePanel(); });
 function setCard(card) {
   state.card = card;
   document.querySelectorAll("#cards button").forEach((x) => x.classList.toggle("on", x.dataset.card === card));
@@ -414,6 +531,12 @@ if ("serviceWorker" in navigator) {
   state.favOnly = !!s.favOnly;
   $("favs").classList.toggle("on", state.favOnly);
   if (s.origin && isFinite(s.origin.lat) && isFinite(s.origin.lng)) state.origin = s.origin;
+  state.recents = Array.isArray(s.recents) ? s.recents.filter(validPlace).slice(0, MAX_RECENTS) : [];
+  if (validPlace(s.place)) {
+    state.place = s.place;
+    state.origin = { lat: s.place.lat, lng: s.place.lng };
+  }
+  showPlace();
   setView(s.view === "map" ? "map" : "list");
 })();
 load();

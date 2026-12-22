@@ -9,13 +9,17 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <header>
     <div class="row">
       <input id="q" type="search" placeholder="Поиск: название, товар, услуга (рус, иврит, англ)" autocomplete="off">
       <button id="locate" title="Моё местоположение">📍</button>
+    </div>
+    <div class="row">
+      <button id="place" title="Выбрать другое место">Рядом с: <b id="place-label" dir="auto"></b> ✎</button>
+      <button id="tome" hidden>Вернуться ко мне</button>
     </div>
     <div class="row">
       <div class="seg" id="cards">
@@ -52,9 +56,24 @@
     </div>
   </div>
 
+  <div id="place-panel" class="overlay" hidden>
+    <div class="sheet">
+      <button class="close" id="place-close">✕</button>
+      <h2>Где искать</h2>
+      <form id="place-form">
+        <input id="place-q" type="search" placeholder="Город или адрес" autocomplete="off" enterkeyhint="search">
+        <button id="place-go">Найти</button>
+      </form>
+      <div id="place-msg" role="status"></div>
+      <div id="place-results"></div>
+      <h3 id="recents-title">Последние места</h3>
+      <div id="recents"></div>
+    </div>
+  </div>
+
   <footer id="status">Загрузка…</footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
