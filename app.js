@@ -23,6 +23,7 @@ const state = {
 };
 const GEOCODE_URL = "https://nominatim.openstreetmap.org/search";
 const MAX_RECENTS = 6;
+const STALE_DAYS = 3; // the lists are updated daily
 const STORE = "giftcards-settings";
 let map = null, markerLayer = null, originMarker = null;
 
@@ -165,12 +166,21 @@ async function load() {
   }
   sel.value = state.group;
   if (sel.value !== state.group) state.group = "";  // saved category no longer exists
-  const day = (iso) => iso ? new Date(iso).toLocaleDateString("ru-RU") : "—";
-  const src = data.sources || {};
-  $("status").textContent = `${state.places.length} мест · данные: BuyMe ${day(src.buyme)}, ` +
-    `Swish ${day(src.swish)} · адреса: © OpenStreetMap`;
+  $("status").innerHTML = updatedHtml(data.sources || {}) +
+    `<div>${state.places.length} мест · адреса: © OpenStreetMap</div>`;
   render();
   if (!state.place) locate(true);  // a chosen place stays until the user returns
+}
+
+// Date of the last successful update of each card's list; a warning when it is old
+function updatedHtml(src) {
+  const part = (key) => {
+    const t = src[key] ? new Date(src[key]) : null;
+    const old = !t || Date.now() - t > STALE_DAYS * 86400000;
+    const text = `${CARD_NAMES[key]} ${t ? t.toLocaleDateString("ru-RU") : "нет данных"}`;
+    return old ? `<span class="stale">⚠ ${text}${t ? " (давно)" : ""}</span>` : text;
+  };
+  return `<div class="upd">Обновлено: ${Object.keys(CARD_NAMES).map(part).join(" · ")}</div>`;
 }
 
 // ---------- filtering ----------
