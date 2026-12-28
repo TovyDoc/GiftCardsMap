@@ -1,7 +1,7 @@
 {
  "source": "buyme",
- "updated": "2026-12-27T05:00:08+00:00",
- "count": 1407,
+ "updated": "2026-12-28T05:00:08+00:00",
+ "count": 1406,
  "places": [
   {
    "id": "buyme:17573473",
@@ -53024,7 +53024,7 @@
     "עךשצ"
    ],
    "website": "https://glam42.co.il",
-   "logo": "https://buyme.co.il/files/siteNewLogo17574616.jpg?v=1793697505",
+   "logo": "https://buyme.co.il/files/siteNewLogo17574616.jpg?v=1798358305",
    "online": true,
    "terms": "ניתן ליהנות מה-BUYME גם ברכישה אונליין באתר בית העסק ןבחנויות.\nאיך נהנים מה-BUYME שלך ברכישות אונליין?\nנכנסים לאתר GLAM 42 ובוחרים את הפריטים שהכי עושים לך טוב בלב.\nמוסיפים לעגלה - ועוברים לקופה לשלב התשלום.\nשימו לב, מימוש ה-BUYME הוא במעמד התשלום, ולא ניתן לממש את המתנה בשלב בחירת הפריטים או בחלונית \"קוד קופון או גיפטקארד\".\nבעמוד התשלום לוחצים על מימוש מועדון ביימי\nמזינים את 16 הספרות שמרכיבות את קוד ה-BUYME שלך, לוחצים הוספת שובר – ומשלימים את ההזמנה.\nוזהו, המתנה שבחרת בדרך אלייך!",
    "phone": "03-6112374",
@@ -57454,22 +57454,6 @@
    "reservation_url": null,
    "branch_locator_url": "https://blackandwhiteisrael.co.il/pages/stores",
    "nationwide": true,
-   "branches": []
-  },
-  {
-   "id": "buyme:17574764",
-   "card": "buyme",
-   "name": "BREW BROTHERS",
-   "category": null,
-   "keywords": [],
-   "website": "https://brewbrothersco.com",
-   "logo": "https://buyme.co.il/files/siteNewLogo17574764.jpg?v=1797162756",
-   "online": true,
-   "terms": "ניתן ליהנות מה-BUYME ברכישה אונליין באתר בית העסק\nאיך משתמשים ב-BUYME שלך ברכישות אונליין?\nנכנסים לאתר BREW BROTHERS COFFEE ובוחרים את הפריטים שהכי עושים לך טוב בלב.\nמוסיפים לעגלה - ועוברים לקופה לשלב התשלום.\nשימו לב, מימוש ה-BUYME הוא במעמד התשלום, ולא ניתן לממש את המתנה בשלב בחירת הפריטים או בחלונית \"קוד קופון או גיפטקארד\".\nבעמוד התשלום לוחצים על שלם עכשיו ואז על מימוש מועדון ביימי\nמזינים את 16 הספרות שמרכיבות את קוד ה-BUYME שלך, לוחצים הוספת שובר – ומשלימים את ההזמנה.\nוזהו, המתנה שבחרת בדרך אלייך!",
-   "phone": "0544702030",
-   "reservation_url": null,
-   "branch_locator_url": null,
-   "nationwide": false,
    "branches": []
   },
   {
